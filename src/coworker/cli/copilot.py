@@ -3,12 +3,15 @@ import shutil
 import subprocess
 import time
 from collections.abc import Callable
+from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
 from typing import Any
 
+from coworker.cli import CLIError
 
-class CopilotError(RuntimeError):
+
+class CopilotError(CLIError):
     pass
 
 
@@ -20,6 +23,8 @@ class Copilot:
         timeout: int = 180,
         stream: bool = False,
         on_event: Callable[[dict[str, Any]], None] | None = None,
+        allowed_tools: tuple[str, ...] | None = None,
+        project_root: str | Path | None = None,
     ) -> list[dict[str, Any]]:
         """Run Copilot CLI in prompt mode and return its JSONL events."""
         copilot_exe = shutil.which("copilot")
@@ -28,20 +33,51 @@ class Copilot:
                 "Copilot CLI executable not found. Please ensure it is installed and in your PATH."
             )
 
-        command = [
-            copilot_exe,
+        command = [copilot_exe]
+        executable_path = Path(copilot_exe)
+        if executable_path.suffix.casefold() in {".cmd", ".bat"}:
+            node_exe = shutil.which("node")
+            npm_loader = (
+                executable_path.parent / "node_modules" / "@github" / "copilot" / "npm-loader.js"
+            )
+            if node_exe and npm_loader.is_file():
+                command = [node_exe, str(npm_loader)]
+
+        command.extend([
             "-p",
             prompt,
             "--model",
             model or "auto",
-            "--allow-all-tools",
-            "--output-format",
-            "json",
-            "--stream",
-            "on" if stream else "off",
-        ]
+        ])
+        if allowed_tools is None:
+            command.append("--allow-all-tools")
+        elif allowed_tools:
+            command.extend(["--available-tools", *allowed_tools])
+        command.extend(
+            [
+                "--output-format",
+                "json" if stream else "text",
+                "--stream",
+                "on" if stream else "off",
+            ]
+        )
+        if not stream:
+            command.append("--silent")
+        cwd = Path(project_root) if project_root is not None else None
+        if cwd is not None:
+            command.extend(
+                [
+                    "--allow-tool=read",
+                    "--deny-tool=write",
+                    "--deny-tool=shell",
+                    "--deny-tool=url",
+                    "--deny-tool=memory",
+                ]
+            )
         if stream:
-            return self._ask_copilot_streaming(command, timeout, on_event)
+            return self._ask_copilot_streaming(
+                command, timeout, on_event, cwd
+            )
 
         process = subprocess.run(
             command,
@@ -50,19 +86,24 @@ class Copilot:
             text=True,
             encoding="utf-8",
             timeout=timeout,
+            cwd=cwd,
         )
         if process.returncode != 0:
             raise CopilotError(
                 f"Copilot command failed with return code {process.returncode}: {process.stderr}"
             )
 
-        return self._parse_events(process.stdout)
+        answer = process.stdout.strip()
+        if not answer:
+            raise CopilotError("Copilot CLI returned an empty response.")
+        return [{"type": "assistant.message", "data": {"content": answer}}]
 
     def _ask_copilot_streaming(
         self,
         command: list[str],
         timeout: int,
         on_event: Callable[[dict[str, Any]], None] | None,
+        cwd: Path | None = None,
     ) -> list[dict[str, Any]]:
         process = subprocess.Popen(
             command,
@@ -71,6 +112,7 @@ class Copilot:
             text=True,
             encoding="utf-8",
             bufsize=1,
+            cwd=cwd,
         )
         if process.stdout is None or process.stderr is None:
             process.kill()

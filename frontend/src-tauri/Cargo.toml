@@ -1,0 +1,19 @@
+[package]
+name = "coworker-desktop"
+version = "0.1.0"
+description = "Coworker local project chat desktop application"
+authors = ["Coworker"]
+edition = "2021"
+
+[lib]
+name = "coworker_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-ico"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"

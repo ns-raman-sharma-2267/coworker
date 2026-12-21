@@ -12,3 +12,10 @@ wheels/
 
 data/
 __pycache__/
+
+events.log
+
+frontend/node_modules/
+frontend/dist/
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
