@@ -73,3 +73,18 @@ handshake, and stops it on exit. Development falls back to the repository's
 Python environment. A platform-specific packaged API executable must be built
 and placed in `frontend/src-tauri/binaries/` for a standalone release; no
 compiled sidecar is included in source control.
+
+## MCP server
+
+Every capability of the local API (projects, indexing, chats, agents, jobs,
+reports, settings, terminal) is also exposed as MCP tools over stdio, so MCP
+clients can use Coworker without HTTP:
+
+```powershell
+uv run coworker-mcp
+```
+
+`.mcp.json` registers it for Claude Code. Differences from the HTTP API:
+streaming endpoints return the final result, and `agent_message` cannot ask for
+interactive approval, so commands needing confirmation are denied. The HTTP API
+remains for the desktop UI.

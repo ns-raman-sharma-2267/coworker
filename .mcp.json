@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "coworker": {
+      "command": "uv",
+      "args": ["run", "coworker-mcp"]
+    }
+  }
+}
